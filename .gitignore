@@ -13,3 +13,6 @@ venv/
 
 # Pytest cache
 .pytest_cache/
+
+# ChromaDB vector index (generated on first run)
+chroma_db/
