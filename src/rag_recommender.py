@@ -103,10 +103,10 @@ def rag_recommend(
 
         reasons = []
         if prefs["favorite_genre"] and song["genre"] == prefs["favorite_genre"]:
-            reasons.append(f"genre matches ({song['genre']})")
+            reasons.append(f"genre ({song['genre']})")
         if prefs["favorite_mood"] and song["mood"] == prefs["favorite_mood"]:
-            reasons.append(f"mood matches ({song['mood']})")
-        reasons.append(f"semantic similarity {semantic_score:.2f}")
+            reasons.append(f"mood ({song['mood']})")
+        reasons.append(f"conceptual similarity ({semantic_score:.2f})")
         explanation = "Matched by: " + ", ".join(reasons)
 
         results.append((song, round(combined, 4), explanation))

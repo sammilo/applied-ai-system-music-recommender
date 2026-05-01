@@ -2,13 +2,13 @@
 
 ## 1. Model Name  
 
-**Musicomaniac**
+**Musicomaniac 2.0**
 
 ---
 
 ## 2. Intended Use  
 
-Musicomaniac suggests up to five songs from a small fixed catalog based on a listener's taste profile. It explores how content-based filtering works, on a simpler level.
+Musicomaniac suggests 10 songs from a small fixed catalog based on a listener's taste profile and song similarity.
 
 The system assumes each user can be described by a small set of stable preferences: a favorite genre, a favorite mood, and numeric targets for energy, acousticness, valence, danceability, and tempo. It does not learn from listening history, adapt over time, or account for context such as time of day or activity.
 
@@ -32,9 +32,9 @@ The main change from the original starter logic was replacing binary acoustic pr
 
 ## 4. Data  
 
-The catalog contains 20 songs stored in `data/songs.csv`. Each song has a title, artist, genre, mood, and five numeric features: energy, tempo in BPM, valence, danceability, and acousticness.
+The catalog contains 23 songs stored in `data/songs.csv`. Each song has a title, artist, genre, mood, and five numeric features: energy, tempo in BPM, valence, danceability, and acousticness.
 
-The 20 songs span 16 distinct genres including pop, lofi, rock, jazz, metal, electronic, folk, blues, classical, ambient, synthwave, indie pop, latin, darkwave, country, and pop punk. Moods represented include happy, chill, intense, relaxed, focused, moody, nostalgic, melancholic, peaceful, and energetic.
+The 23 songs span 16 distinct genres including pop, lofi, rock, jazz, metal, electronic, folk, blues, classical, ambient, synthwave, indie pop, latin, darkwave, country, and pop punk. Moods represented include happy, chill, intense, relaxed, focused, moody, nostalgic, melancholic, peaceful, and energetic.
 
 Some gaps in the data worth noting: the catalog skews toward Western popular genres and contains only one or two songs per genre in most cases. Genres like R&B, hip-hop, reggae, K-pop, and most non-Western traditions are absent. Since the system can only recommend what is in the catalog, listeners whose tastes fall outside these genres will never receive a genre-matched recommendation and will be ranked solely on continuous-feature distance. The 20-song catalog is also too small to surface meaningful variety — a real recommender would need thousands of entries to avoid repeatedly surfacing the same few songs.
 

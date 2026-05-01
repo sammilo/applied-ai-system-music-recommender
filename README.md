@@ -1,8 +1,10 @@
-# 🎵 Music Recommender Simulation
+# 🎵 Music Recommender Simulation Advanced AI
 
 ## Project Summary
 
-This project uses a simple, content-based filtering algorithm to recommend songs to users. In other words, it recommends songs that are acoustically/structurally similar to other songs the user has positively engaged with.
+This project builds upon the previous music recommender, which uses a simple, content-based filtering algorithm to recommend songs to users. In other words, it recommends songs that are acoustically/structurally similar to other songs the user has positively engaged with. Songs recommendations were rated based on how they aligned with user's pre-determined song preferences. 
+
+This projects expands by allowing the user to enter natural language prompts, which are then coverted to vector that can be compared with the song data. The program prioritizes semantic simaliry over user preference more, which means that the recommended list will be based 70% on what the user requested and 30% on their personal preferences. 
 
 --- 
 
