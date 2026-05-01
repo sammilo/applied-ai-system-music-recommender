@@ -10,85 +10,111 @@ This projects expands by allowing the user to enter natural language prompts, wh
 
 ## How The System Works
 
-Each song is assigned values for five continuous features: **energy**, **acousticness**, **valence**, **danceability**, and **tempo_bpm**. It is also tagged with a **genre** and a **mood**.
+Each song has five continuous audio features — **energy**, **acousticness**, **valence**, **danceability**, and **tempo_bpm** — plus a **genre** and **mood** tag. The RAG recommender combines two separate signals to score every song against a user's natural-language query.
 
-The user profile stores target values for each of those five features, plus a favorite genre and favorite mood:
+---
+
+### Step 1 — Build the vector index (once at startup)
+
+Each song is converted into a plain-English description by `describe_song()`:
+
+> *"A chill lo-fi song by Artist X titled Song Y. It has low energy, highly acoustic sound, neutral emotional tone, moderately danceable, and slow tempo."*
+
+Those descriptions are embedded with the **`all-MiniLM-L6-v2`** SentenceTransformer model and stored in a persistent **ChromaDB** vector database (`chroma_db/`). This only runs once; subsequent launches load the saved index.
+
+---
+
+### Step 2 — Process the user's query
+
+When a user types a natural-language prompt (e.g., *"something chill and acoustic for studying"*), two things happen in parallel:
+
+**2a. Semantic search** — The query is embedded with the same model and compared against every song vector using cosine similarity. This produces a **semantic score** (0–1) for every song, reflecting how well the song's overall vibe and description match the intent of the query.
+
+**2b. Keyword extraction** — The query is scanned for known words (e.g., `chill`, `study`, `acoustic`, `jazz`) that map directly to preference values:
 
 | Profile field | Type | What it captures |
 |---|---|---|
-| `favorite_genre` | string | Preferred genre label (e.g. "pop") |
-| `favorite_mood` | string | Preferred mood label (e.g. "happy") |
-| `target_energy` | float 0–1 | How intense or calm the user likes songs |
-| `target_acousticness` | float 0–1 | Preference for acoustic vs. produced sound |
-| `target_valence` | float 0–1 | Preference for positive/upbeat vs. dark/melancholic |
-| `target_danceability` | float 0–1 | Preference for rhythmic, dance-friendly tracks |
+| `favorite_genre` | string | Preferred genre label (e.g. `"jazz"`) |
+| `favorite_mood` | string | Preferred mood label (e.g. `"chill"`) |
+| `target_energy` | float 0–1 | How intense or calm the user wants |
+| `target_acousticness` | float 0–1 | Acoustic vs. produced sound |
+| `target_valence` | float 0–1 | Upbeat vs. dark/melancholic |
+| `target_danceability` | float 0–1 | Rhythmic, dance-friendly feel |
 | `target_tempo_bpm` | float | Preferred beats per minute |
 
-**Scoring a song** happens in two steps:
+The first genre/mood keyword match wins; numeric values always overwrite defaults.
 
-1. **Weighted Euclidean distance** — all five continuous features are compared between the song and the user's targets. Tempo is normalized to a 0–1 scale (divided by 200) so it doesn't dominate. Each feature carries a weight that reflects how perceptibly different it sounds to a listener:
+---
 
-   | Feature | Weight |
-   |---|---|
-   | energy | 2.0 |
-   | acousticness | 1.5 |
-   | valence | 1.5 |
-   | danceability | 1.0 |
-   | tempo (normalized) | 1.0 |
+### Step 3 — Score every candidate song
 
-   A smaller distance means the song is a closer match.
+For each song returned by the semantic search, two scores are computed and blended:
 
-2. **Genre and mood multipliers** — if a song's genre matches `favorite_genre`, its distance is halved (×0.5), making it rank much higher. If its mood matches `favorite_mood`, the distance is multiplied by ×0.75. These act as multipliers on the distance rather than arbitrary additive bonuses, so their effect scales proportionally with how different the song already is.
+**Distance score** — the original weighted Euclidean distance between the song's audio features and the keyword-extracted preferences, converted to a 0–1 value:
 
-The final **score** converts distance to a 0–1 value using `1 / (1 + distance)`, where 1.0 is a perfect match and scores closer to 0 signal a poor fit. Songs are ranked from highest to lowest score and the top K are returned.
+| Feature | Weight |
+|---|---|
+| energy | 2.0 |
+| acousticness | 1.5 |
+| valence | 1.5 |
+| danceability | 1.0 |
+| tempo (normalized ÷ 200) | 1.0 |
+
+`dist_score = 1 / (1 + weighted_distance)`
+
+Genre and mood matches apply multipliers to the distance before conversion: a genre match halves the distance (×0.5), a mood match multiplies it by ×0.75 — so matching songs are pushed significantly higher.
+
+**Combined score** — semantic and distance scores are blended with a 70/30 split:
+
+`combined = 0.7 × semantic_score + 0.3 × dist_score`
+
+This means what the user *asked for in words* drives most of the ranking, while the audio-feature similarity provides a consistent secondary signal.
+
+---
+
+### Step 4 — Rank and return
+
+Songs are sorted by combined score (highest first). The top K results are returned with an explanation listing any genre/mood matches and the raw semantic similarity score.
 
 **Known limitations and biases**
 
-- If a user's favorite genre or mood is not present in the catalog, those multipliers never apply and the ranking falls back to continuous-feature distance alone — silently.
-- The feature weights above are designer assumptions, not values learned from real listening behavior. They will be a better fit for some users than others.
-- The catalog is small and reflects a limited range of cultural perspectives; genres and moods not represented cannot be recommended.
-- The system always returns the closest match and never introduces variety, which can create a filter bubble over time.
+- Keyword extraction only covers a fixed vocabulary; unusual phrasings fall back to semantic similarity alone.
+- The feature weights and the 70/30 blend ratio are designer choices, not values learned from listening behavior.
+- The catalog is small; genres and moods not represented in `data/songs.csv` cannot be recommended.
+- The system always returns the closest matches and never introduces deliberate variety, which can create a filter bubble.
 
 ## Data Flow
 
----
+```mermaid
 flowchart TD
-    A([User Taste Profile \n favorite_genre · favorite_mood \n target_energy · target_acousticness \n target_valence · target_danceability · target_tempo_bpm])
-    B[(data/songs.csv\nid · title · artist · genre · mood\nenergy · tempo_bpm · valence\ndanceability · acousticness)]
+    A[(data/songs.csv\nid · title · artist · genre · mood\nenergy · tempo_bpm · valence\ndanceability · acousticness)]
 
-    A --> C
-    B --> D
+    A --> B[Load all songs into memory]
+    B --> C["describe_song()\nConvert each song to plain-English description\n'A chill lo-fi song with low energy...'"]
+    C --> D[(ChromaDB Vector Index\nall-MiniLM-L6-v2 embeddings\npersisted to chroma_db/\nbuilt once — loaded on reuse)]
 
-    C[Hold user prefs in memory]
-    D[Load all songs into a list of dicts]
+    E([User natural language query\ne.g. 'something chill and acoustic for studying'])
 
-    D --> E
+    E --> F[Embed query with\nall-MiniLM-L6-v2]
+    E --> G[Scan for keywords\nupbeat · chill · acoustic · jazz · study ...]
 
-    subgraph LOOP ["The Loop — repeat for every song"]
-        E[Pick next unscored song]
-        E --> F[Compute weighted Euclidean distance\nacross all 5 continuous features\nenergy×2.0 · acousticness×1.5 · valence×1.5\ndanceability×1.0 · tempo_normalized×1.0]
-        F --> G{Genre matches\nfavorite_genre?}
-        G -- Yes → multiply distance × 0.5 --> H{Mood matches\nfavorite_mood?}
-        G -- No → distance unchanged --> H
-        H -- Yes → multiply distance × 0.75 --> I[score = 1 ÷ (1 + distance)\nHigher score = closer match]
-        H -- No → distance unchanged --> I
-        I --> J[Append song + score + explanation\nto results list]
-        J --> K{More songs\nin CSV?}
-        K -- Yes --> E
+    F --> H[Cosine similarity search\nagainst ChromaDB]
+    D --> H
+    H --> I[All songs ranked by\nsemantic score 0.0–1.0]
+
+    G --> J[Map keywords → preference values\ntarget_energy · target_valence · ...\nfavorite_genre · favorite_mood]
+
+    subgraph SCORE ["Score each candidate"]
+        I --> K[semantic_score\nfrom cosine distance]
+        J --> L[Weighted Euclidean distance\nenergy×2.0 · acousticness×1.5 · valence×1.5\ndanceability×1.0 · tempo_norm×1.0\ngenre match → distance×0.5\nmood match → distance×0.75\ndist_score = 1 ÷ (1 + distance)]
+        K --> M["combined = 0.7 × semantic_score\n+ 0.3 × dist_score"]
+        L --> M
     end
 
-    K -- No --> L[Sort results list\nby score descending]
-    L --> M[Slice top K songs]
-    M --> N([Output: Ranked Recommendations\ntitle · score · explanation])
-
-    C --> F
-    C --> G
-    C --> H
----
-**Tests**
-![alt text](image.png)
-**User Profiles**
-![alt text](image-1.png)
+    M --> N[Sort by combined score descending]
+    N --> O[Slice top K songs]
+    O --> P([Output: Ranked Recommendations\ntitle · combined score · explanation])
+```
 
 ## Getting Started
 
